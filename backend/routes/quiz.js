@@ -189,7 +189,7 @@ router.patch("/:quizId/activer", verifierAdmin, async (req, res) => {
             verification.rows[0].questions_invalides
         );
 
-        if (total !== 50 || invalides > 0) {
+        if (total < Number(quiz.nombre_questions) || invalides > 0) {
             await client.query("ROLLBACK");
 
             return res.status(400).json({
@@ -197,7 +197,7 @@ router.patch("/:quizId/activer", verifierAdmin, async (req, res) => {
                 nombre_questions: total,
                 questions_invalides: invalides,
                 conditions: [
-                    "Le QCM doit contenir exactement 50 questions.",
+                    `Le QCM doit contenir au moins ${quiz.nombre_questions} questions.`,
                     "Chaque question doit avoir exactement 4 propositions.",
                     "Chaque question doit avoir au moins une bonne réponse."
                 ]
@@ -232,6 +232,92 @@ router.patch("/:quizId/activer", verifierAdmin, async (req, res) => {
         client.release();
     }
 });
+
+router.patch("/:quizId/configuration", verifierAdmin, async (req, res) => {
+    try {
+        const { quizId } = req.params;
+        const { titre, duree_minutes, nombre_questions } = req.body;
+
+        if (!/^\d+$/.test(quizId)) {
+            return res.status(400).json({
+                message: "Identifiant du QCM invalide."
+            });
+        }
+
+        if (
+            typeof titre !== "string" ||
+            titre.trim() === "" ||
+            !Number.isInteger(Number(duree_minutes)) ||
+            Number(duree_minutes) <= 0 ||
+            !Number.isInteger(Number(nombre_questions)) ||
+            Number(nombre_questions) <= 0
+        ) {
+            return res.status(400).json({
+                message: "Configuration invalide."
+            });
+        }
+
+        const resultat = await db.query(
+            `SELECT id, actif
+             FROM quiz
+             WHERE id = $1`,
+            [Number(quizId)]
+        );
+
+        if (resultat.rows.length === 0) {
+            return res.status(404).json({
+                message: "QCM introuvable."
+            });
+        }
+
+        if (resultat.rows[0].actif) {
+            return res.status(400).json({
+                message: "Désactivez le QCM avant de modifier sa configuration."
+            });
+        }
+
+        const verification = await db.query(
+            `SELECT COUNT(*) AS total
+             FROM questions
+             WHERE quiz_id = $1`,
+            [Number(quizId)]
+        );
+
+        const total = Number(verification.rows[0].total);
+
+        if (Number(nombre_questions) > total) {
+            return res.status(400).json({
+                message: `Ce QCM contient seulement ${total} questions.`
+            });
+        }
+
+        await db.query(
+            `UPDATE quiz
+             SET titre = $1,
+                 duree_minutes = $2,
+                 nombre_questions = $3
+             WHERE id = $4`,
+            [
+                titre.trim(),
+                Number(duree_minutes),
+                Number(nombre_questions),
+                Number(quizId)
+            ]
+        );
+
+        res.json({
+            message: "Configuration du QCM modifiée avec succès."
+        });
+
+    } catch (error) {
+        console.error("Erreur configuration QCM :", error.message);
+
+        res.status(500).json({
+            message: "Erreur lors de la modification de la configuration."
+        });
+    }
+});
+
 // Désactiver un QCM et interrompre les tentatives en cours
 router.patch("/:quizId/desactiver", verifierAdmin, async (req, res) => {
     const { quizId } = req.params;
@@ -321,7 +407,13 @@ router.get("/actif/questions", async (req, res) => {
                     '[]'::json
                 ) AS questions
              FROM quiz z
-             LEFT JOIN questions q ON q.quiz_id = z.id
+             LEFT JOIN (
+                    SELECT *
+                    FROM questions
+                    WHERE quiz_id = (SELECT id FROM quiz WHERE actif = TRUE LIMIT 1)
+                    ORDER BY ordre ASC
+                    LIMIT (SELECT nombre_questions FROM quiz WHERE actif = TRUE LIMIT 1)
+                ) q ON q.quiz_id = z.id
              WHERE z.actif = TRUE
              GROUP BY z.id`
         );
@@ -513,6 +605,70 @@ router.get("/:quizId/classement/public", async (req, res) => {
         res.status(500).json({
             message: "Erreur lors de la récupération du classement."
         });
+    }
+});
+
+
+// Réinitialiser complètement le classement
+router.delete("/:quizId/classement/reinitialiser", verifierAdmin, async (req, res) => {
+    const { quizId } = req.params;
+
+    if (!/^\d+$/.test(quizId)) {
+        return res.status(400).json({
+            message: "Identifiant du QCM invalide."
+        });
+    }
+
+    const client = await db.connect();
+
+    try {
+        await client.query("BEGIN");
+
+        // Vérifier que le QCM existe
+        const quiz = await client.query(
+            "SELECT id FROM quiz WHERE id = $1 FOR UPDATE",
+            [Number(quizId)]
+        );
+
+        if (quiz.rowCount === 0) {
+            await client.query("ROLLBACK");
+            return res.status(404).json({
+                message: "QCM introuvable."
+            });
+        }
+
+        // Supprimer toutes les données des participants
+        await client.query("DELETE FROM reponses");
+        await client.query("DELETE FROM tentatives");
+        const participants = await client.query(
+            "DELETE FROM participants"
+        );
+
+        // Masquer le classement
+        await client.query(
+            `UPDATE quiz
+             SET classement_public = FALSE,
+                 date_publication = NULL`
+        );
+
+        await client.query("COMMIT");
+
+        res.json({
+            message: "Classement réinitialisé. Toutes les données des participants ont été supprimées.",
+            participants_supprimes: participants.rowCount
+        });
+
+    } catch (error) {
+        await client.query("ROLLBACK");
+
+        console.error("Erreur réinitialisation classement :", error.message);
+
+        res.status(500).json({
+            message: "Erreur lors de la réinitialisation du classement."
+        });
+
+    } finally {
+        client.release();
     }
 });
 

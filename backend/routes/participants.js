@@ -800,4 +800,41 @@ router.get("/:participantId/tentative/:tentativeId/resultat", async (req, res) =
     }
 });
 
+// Supprimer tous les participants et leurs données
+router.delete("/supprimer-tout", verifierAdmin, async (req, res) => {
+    const client = await db.connect();
+
+    try {
+        await client.query("BEGIN");
+
+        // Supprimer d'abord les réponses, puis les tentatives
+        await client.query("DELETE FROM reponses");
+        await client.query("DELETE FROM tentatives");
+
+        // Supprimer tous les participants
+        const resultat = await client.query(
+            "DELETE FROM participants"
+        );
+
+        await client.query("COMMIT");
+
+        res.json({
+            message: "Tous les participants et leurs données ont été supprimés.",
+            participants_supprimes: resultat.rowCount
+        });
+
+    } catch (error) {
+        await client.query("ROLLBACK");
+
+        console.error("Erreur suppression participants :", error.message);
+
+        res.status(500).json({
+            message: "Erreur lors de la suppression des participants."
+        });
+
+    } finally {
+        client.release();
+    }
+});
+
 module.exports = router;

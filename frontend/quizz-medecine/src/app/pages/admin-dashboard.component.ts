@@ -59,7 +59,7 @@ interface QuizInfo {
         <div class="brand">
           <div class="logo">QM</div>
           <div>
-            <strong>QUIZZ_MEDECINE</strong>
+            <strong>QUIZZ_MG</strong>
             <small>Administration</small>
           </div>
         </div>
@@ -198,6 +198,66 @@ interface QuizInfo {
                   </div>
 
                 </div>
+
+                @if (!quizInfo.actif) {
+
+                  <div class="configuration-form">
+
+                    <h3>Modifier la configuration du QCM</h3>
+
+                    <div>
+                      <label for="titre">Titre du QCM</label>
+                      <input
+                        id="titre"
+                        type="text"
+                        [(ngModel)]="configuration.titre">
+                    </div>
+
+                    <div>
+                      <label for="duree">Durée (minutes)</label>
+                      <input
+                        id="duree"
+                        type="number"
+                        min="1"
+                        [(ngModel)]="configuration.duree_minutes">
+                    </div>
+
+                    <div>
+                      <label for="nombreQuestions">Nombre de questions</label>
+                      <input
+                        id="nombreQuestions"
+                        type="number"
+                        min="1"
+                        [max]="questions.length"
+                        [(ngModel)]="configuration.nombre_questions">
+                    </div>
+
+                    <button
+                      class="primary"
+                      (click)="sauvegarderConfiguration()"
+                      [disabled]="enregistrementConfiguration">
+
+                      {{ enregistrementConfiguration
+                        ? 'Enregistrement...'
+                        : 'Enregistrer les modifications' }}
+
+                    </button>
+
+                    @if (messageConfiguration) {
+                      <p class="status-message">
+                        {{ messageConfiguration }}
+                      </p>
+                    }
+
+                    @if (erreurConfiguration) {
+                      <p class="status-error">
+                        {{ erreurConfiguration }}
+                      </p>
+                    }
+
+                  </div>
+
+                }
 
                 @if (!quizInfo.actif) {
 
@@ -519,12 +579,20 @@ interface QuizInfo {
 
   <section class="participants-section">
 
-    <div class="qcm-heading">
-      <div>
-        <h2>Gestion des participants</h2>
-        <p>Consultez les participants inscrits au QUIZZ_MEDECINE.</p>
-      </div>
+  <div class="qcm-heading">
+    <div>
+      <h2>Gestion des participants</h2>
+      <p>Consultez les participants inscrits au QUIZZ_MEDECINE.</p>
     </div>
+
+    <button
+      class="danger-button"
+      type="button"
+      (click)="supprimerTousLesParticipants()"
+      [disabled]="chargementParticipants || participants.length === 0">
+      Supprimer tous les participants
+    </button>
+  </div>
 
     @if (chargementParticipants) {
       <p class="loading">Chargement des participants...</p>
@@ -532,6 +600,10 @@ interface QuizInfo {
 
     @if (erreurParticipants) {
       <div class="error">{{ erreurParticipants }}</div>
+    }
+    
+    @if (messageParticipants) {
+      <p class="success-message">{{ messageParticipants }}</p>
     }
 
     @if (!chargementParticipants && !erreurParticipants) {
@@ -592,9 +664,16 @@ interface QuizInfo {
 @if (section === 'classement') {
 
   <div class="section-content">
+  <h2>Gestion du classement</h2>
+  <p>Résultats des participants au QCM.</p>
 
-    <h2>Gestion du classement</h2>
-    <p>Résultats des participants au QCM.</p>
+  <button
+    type="button"
+    class="danger-button"
+    (click)="reinitialiserClassement()"
+    [disabled]="chargementClassement || chargementStatut">
+    Réinitialiser le classement
+  </button>
     @if (chargementStatut) {
   <p>Chargement du statut de publication...</p>
 } @else {
@@ -1358,7 +1437,6 @@ interface QuizInfo {
 .participants-table td {
   color: #172033;
 }
-
     /* RESPONSIVE */
 
     @media(max-width: 850px) {
@@ -1456,7 +1534,40 @@ interface QuizInfo {
         flex-direction: column;
       }
     }
+    .configuration-form {
+  margin-top: 25px;
+  padding: 20px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
 
+.configuration-form h3 {
+  margin-bottom: 18px;
+  color: #1e293b;
+}
+
+.configuration-form > div {
+  margin-bottom: 15px;
+}
+
+.configuration-form label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.configuration-form input {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+
+.configuration-form button {
+  margin-top: 10px;
+}
   `]
 })
 
@@ -1471,6 +1582,15 @@ export class AdminDashboardComponent {
   private readonly quizId = 1;
 
   quizInfo: QuizInfo | null = null;
+  configuration = {
+  titre: '',
+  duree_minutes: 30,
+  nombre_questions: 50
+  };
+
+  enregistrementConfiguration = false;
+  messageConfiguration = '';
+  erreurConfiguration = '';
   chargementStatut = false;
   messageStatut = '';
 
@@ -1506,6 +1626,40 @@ export class AdminDashboardComponent {
       }
     });
 }
+messageParticipants = '';
+
+supprimerTousLesParticipants(): void {
+  const confirmation = confirm(
+    'ATTENTION : tous les participants, leurs tentatives et leurs réponses seront définitivement supprimés. Cette action est irréversible. Continuer ?'
+  );
+
+  if (!confirmation) return;
+
+  this.chargementParticipants = true;
+  this.erreurParticipants = '';
+  this.messageParticipants = '';
+
+  this.api.delete<{
+    message: string;
+    participants_supprimes: number;
+  }>('/participants/supprimer-tout').subscribe({
+    next: (reponse) => {
+      this.participants = [];
+      this.classement = [];
+      this.messageParticipants = reponse.message;
+      this.chargementParticipants = false;
+
+      this.chargerClassement();
+      this.chargerStatutQuiz();
+    },
+    error: (erreur) => {
+      this.erreurParticipants =
+        erreur.error?.message ||
+        'Impossible de supprimer les participants.';
+      this.chargementParticipants = false;
+    }
+  });
+}
 chargerClassement(): void {
   this.chargementClassement = true;
   this.erreurClassement = '';
@@ -1520,6 +1674,42 @@ chargerClassement(): void {
     error: (error) => {
       console.error('Erreur chargement classement :', error);
       this.erreurClassement = 'Impossible de charger le classement.';
+      this.chargementClassement = false;
+    }
+  });
+}
+reinitialiserClassement(): void {
+  const confirmation = confirm(
+    'ATTENTION : cette action supprimera définitivement tous les participants, toutes leurs tentatives et toutes leurs réponses. Le classement sera également masqué. Cette opération est irréversible. Continuer ?'
+  );
+
+  if (!confirmation) return;
+
+  this.messageStatut = '';
+  this.erreurClassement = '';
+  this.chargementClassement = true;
+
+  this.api.delete<{
+    message: string;
+    participants_supprimes: number;
+  }>(`/quiz/${this.quizId}/classement/reinitialiser`).subscribe({
+    next: (reponse) => {
+      this.participants = [];
+      this.classement = [];
+      this.quizInfo = this.quizInfo
+        ? { ...this.quizInfo, classement_public: false }
+        : null;
+
+      this.messageStatut = reponse.message;
+
+      this.chargementClassement = false;
+      this.chargerStatutQuiz();
+    },
+    error: (erreur) => {
+      this.erreurClassement =
+        erreur.error?.message ||
+        'Impossible de réinitialiser le classement.';
+
       this.chargementClassement = false;
     }
   });
@@ -1818,6 +2008,11 @@ chargerClassement(): void {
       next: (reponse) => {
 
         this.quizInfo = reponse.quiz;
+        this.configuration = {
+        titre: this.quizInfo.titre,
+        duree_minutes: this.quizInfo.duree_minutes,
+        nombre_questions: this.quizInfo.nombre_questions
+        };
 
         this.chargementStatut = false;
 
@@ -1912,6 +2107,37 @@ masquerClassement(): void {
     });
 
   }
+  sauvegarderConfiguration(): void {
+
+  if (!this.quizInfo || this.quizInfo.actif) {
+    return;
+  }
+
+  this.enregistrementConfiguration = true;
+  this.messageConfiguration = '';
+  this.erreurConfiguration = '';
+
+  this.api.patch(
+    `/quiz/${this.quizId}/configuration`,
+    this.configuration
+  ).subscribe({
+
+    next: (reponse: any) => {
+      this.messageConfiguration = reponse.message;
+      this.enregistrementConfiguration = false;
+      this.chargerStatutQuiz();
+    },
+
+    error: (erreur) => {
+      this.erreurConfiguration =
+        erreur.error?.message ||
+        "Erreur lors de la modification de la configuration.";
+
+      this.enregistrementConfiguration = false;
+    }
+
+  });
+}
 
   /* DÉSACTIVER LE QCM */
 

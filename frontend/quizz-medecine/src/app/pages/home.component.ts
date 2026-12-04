@@ -31,7 +31,7 @@ interface Quiz {
 
         <h1>Testez vos connaissances.<br><span>Progressez chaque jour.</span></h1>
 
-        <p class="lead">{{ quiz.description }}</p>
+        <p class="lead">Connais tu l'ugb ?</p>
 
         <div class="hero-actions">
           <a class="btn btn-primary" routerLink="/identification">

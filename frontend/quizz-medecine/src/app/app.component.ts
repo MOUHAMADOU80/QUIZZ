@@ -9,7 +9,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
     <header class="topbar">
       <a class="brand" routerLink="/">
         <span class="brand-mark">Q</span>
-        <span>QUIZZ<span class="brand-light">_DAM</span></span>
+        <span>QUIZZ<span class="brand-light">_MG</span></span>
       </a>
       <nav>
         <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{exact:true}">Accueil</a>
@@ -18,7 +18,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
       <a class="admin-link" routerLink="/admin/connexion">Administration</a>
     </header>
     <main><router-outlet /></main>
-    <footer>© 2026 QUIZZ_MEDECINE · Évaluation des connaissances</footer>
+    <footer>© 2026 le_testeur </footer>
   `
 })
 export class AppComponent {}

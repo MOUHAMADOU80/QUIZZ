@@ -9,7 +9,7 @@ import { Question, OptionQcm, Tentative } from '../models';
   template: `
   <section class="quiz-shell" [hidden]="loading">
     <div class="quiz-head">
-      <div><span class="eyebrow">QUIZZ_MEDECINE</span><h1>Évaluation des connaissances</h1></div>
+      <div><span class="eyebrow">QUIZZ_MG</span><h1>Évaluation des connaissances</h1></div>
       <div class="timer" [class.timer-warning]="remaining <= 300">◷ {{formatTime()}}</div>
     </div>
     <div class="progress-track"><div class="progress-value" [style.width.%]="progress"></div></div>
